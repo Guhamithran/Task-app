@@ -2,13 +2,16 @@
   "expo": {
     "name": "TrackFlow AI",
     "slug": "trackflow-ai",
+    "owner": "guhamithrans-team",
     "version": "1.0.0",
     "orientation": "portrait",
+    "icon": "./assets/icon.png",
     "scheme": "trackflow",
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "com.trackflow.ai",
       "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0B0D12"
       },
       "permissions": [
@@ -26,6 +29,11 @@
           "faceIDPermission": "Allow TrackFlow AI to protect your local work records with biometrics."
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "e7dc52e9-9300-4c7b-8eab-4fd63ab7d009"
+      }
+    }
   }
 }
