@@ -1,5 +1,5 @@
 import { Tabs } from 'expo-router';
-import { Bot, CalendarDays, FolderKanban, LayoutDashboard, Settings } from 'lucide-react-native';
+import { Ionicons } from '@expo/vector-icons';
 
 export default function TabsLayout() {
   return (
@@ -22,35 +22,35 @@ export default function TabsLayout() {
         name="index"
         options={{
           title: 'Dashboard',
-          tabBarIcon: ({ color, size }) => <LayoutDashboard color={color} size={size} />,
+          tabBarIcon: ({ color, size }) => <Ionicons name="grid-outline" color={color} size={size} />,
         }}
       />
       <Tabs.Screen
         name="projects"
         options={{
           title: 'Projects',
-          tabBarIcon: ({ color, size }) => <FolderKanban color={color} size={size} />,
+          tabBarIcon: ({ color, size }) => <Ionicons name="folder-outline" color={color} size={size} />,
         }}
       />
       <Tabs.Screen
         name="tracker"
         options={{
           title: 'Daily Tracker',
-          tabBarIcon: ({ color, size }) => <CalendarDays color={color} size={size} />,
+          tabBarIcon: ({ color, size }) => <Ionicons name="calendar-outline" color={color} size={size} />,
         }}
       />
       <Tabs.Screen
         name="assistant"
         options={{
           title: 'AI Assistant',
-          tabBarIcon: ({ color, size }) => <Bot color={color} size={size} />,
+          tabBarIcon: ({ color, size }) => <Ionicons name="sparkles-outline" color={color} size={size} />,
         }}
       />
       <Tabs.Screen
         name="settings"
         options={{
           title: 'Settings',
-          tabBarIcon: ({ color, size }) => <Settings color={color} size={size} />,
+          tabBarIcon: ({ color, size }) => <Ionicons name="settings-outline" color={color} size={size} />,
         }}
       />
     </Tabs>
