@@ -234,12 +234,14 @@ export async function deleteDailyLog(id: string): Promise<void> {
   await db.runAsync(`DELETE FROM daily_logs WHERE id = ?`, [id]);
 }
 
-export async function listNotes(projectId: string): Promise<ProjectNote[]> {
+export async function listNotes(projectId?: string): Promise<ProjectNote[]> {
   const db = await getDb();
-  const rows = await db.getAllAsync<Record<string, string>>(
-    `SELECT * FROM project_notes WHERE project_id = ? ORDER BY updated_at DESC`,
-    [projectId]
-  );
+  const rows = projectId
+    ? await db.getAllAsync<Record<string, string>>(
+        `SELECT * FROM project_notes WHERE project_id = ? ORDER BY updated_at DESC`,
+        [projectId]
+      )
+    : await db.getAllAsync<Record<string, string>>(`SELECT * FROM project_notes ORDER BY updated_at DESC`);
   return rows.map((r) => ({
     id: r.id,
     projectId: r.project_id,
@@ -250,10 +252,26 @@ export async function listNotes(projectId: string): Promise<ProjectNote[]> {
   }));
 }
 
+export async function upsertNote(note: ProjectNote): Promise<void> {
+  const db = await getDb();
+  await db.runAsync(
+    `INSERT OR REPLACE INTO project_notes (id, project_id, title, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
+    [note.id, note.projectId, note.title, note.content, note.createdAt, note.updatedAt]
+  );
+}
+
+export async function deleteNote(id: string): Promise<void> {
+  const db = await getDb();
+  await db.runAsync(`DELETE FROM project_notes WHERE id = ?`, [id]);
+}
+
 export async function listAttachments(projectId?: string): Promise<AttachmentRecord[]> {
   const db = await getDb();
   const rows = projectId
-    ? await db.getAllAsync<Record<string, string | number>>(`SELECT * FROM attachments WHERE project_id = ? ORDER BY created_at DESC`, [projectId])
+    ? await db.getAllAsync<Record<string, string | number>>(
+        `SELECT * FROM attachments WHERE project_id = ? ORDER BY created_at DESC`,
+        [projectId]
+      )
     : await db.getAllAsync<Record<string, string | number>>(`SELECT * FROM attachments ORDER BY created_at DESC`);
   return rows.map((r) => ({
     id: String(r.id),
@@ -266,6 +284,11 @@ export async function listAttachments(projectId?: string): Promise<AttachmentRec
   }));
 }
 
+export async function deleteAttachmentRecord(id: string): Promise<void> {
+  const db = await getDb();
+  await db.runAsync(`DELETE FROM attachments WHERE id = ?`, [id]);
+}
+
 export async function getSettings(): Promise<AppSettings> {
   const db = await getDb();
   const rows = await db.getAllAsync<{ key: string; value: string }>(`SELECT key, value FROM app_settings`);
@@ -276,11 +299,16 @@ export async function getSettings(): Promise<AppSettings> {
     biometricLockEnabled: false,
     aiEnabled: true,
     offlineOnlyMode: false,
+    aiConsentMode: 'always_ask',
     storageBudgetGb: 10,
   };
   for (const r of rows) {
     if (r.key in defaults) {
-      (defaults as unknown as Record<string, unknown>)[r.key] = JSON.parse(r.value);
+      try {
+        (defaults as unknown as Record<string, unknown>)[r.key] = JSON.parse(r.value);
+      } catch {
+        // ignore malformed setting
+      }
     }
   }
   return defaults;
@@ -291,4 +319,123 @@ export async function saveSettings(patch: Partial<AppSettings>): Promise<void> {
   for (const [k, v] of Object.entries(patch)) {
     await db.runAsync(`INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)`, [k, JSON.stringify(v)]);
   }
+}
+
+export async function exportFullDataJson(): Promise<string> {
+  const [projects, tasks, dailyLogs, notes, settings] = await Promise.all([
+    listProjects(),
+    listTasks(),
+    listDailyLogs(),
+    listNotes(),
+    getSettings(),
+  ]);
+  return JSON.stringify(
+    {
+      app: 'TrackFlow AI',
+      schemaVersion: 1,
+      exportedAt: new Date().toISOString(),
+      projects,
+      tasks,
+      dailyLogs,
+      notes,
+      settings,
+    },
+    null,
+    2
+  );
+}
+
+export async function restoreFromBackupJson(jsonText: string): Promise<void> {
+  const parsed = JSON.parse(jsonText);
+  if (!parsed || !Array.isArray(parsed.projects) || !Array.isArray(parsed.tasks) || !Array.isArray(parsed.dailyLogs)) {
+    throw new Error('Invalid TrackFlow AI backup file.');
+  }
+  const db = await getDb();
+  await db.execAsync(`
+    DELETE FROM daily_log_projects;
+    DELETE FROM daily_logs;
+    DELETE FROM project_notes;
+    DELETE FROM tasks;
+    DELETE FROM projects;
+  `);
+
+  for (const p of parsed.projects as Project[]) {
+    await db.runAsync(
+      `INSERT INTO projects (id, name, description, category, start_date, status, accent_color, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        p.id,
+        p.name,
+        p.description || '',
+        p.category || 'Professional',
+        p.startDate || new Date().toISOString().slice(0, 10),
+        p.status || 'Active',
+        p.accentColor || '#7C5CFF',
+        p.createdAt || new Date().toISOString(),
+        p.updatedAt || new Date().toISOString(),
+      ]
+    );
+  }
+  for (const t of parsed.tasks as Task[]) {
+    await db.runAsync(
+      `INSERT INTO tasks (id, project_id, title, description, status, priority, due_date, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        t.id,
+        t.projectId || null,
+        t.title,
+        t.description || '',
+        t.status || 'Not Started',
+        t.priority || 'Medium',
+        t.dueDate || null,
+        t.createdAt || new Date().toISOString(),
+        t.updatedAt || new Date().toISOString(),
+      ]
+    );
+  }
+  for (const l of parsed.dailyLogs as DailyLog[]) {
+    await db.runAsync(
+      `INSERT INTO daily_logs (id, log_date, summary, completed_activities, pending_activities, blockers, next_day_plans, meeting_updates, important_dates, raw_paragraph, entry_mode, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        l.id,
+        l.logDate,
+        l.summary || '',
+        JSON.stringify(l.completedActivities || []),
+        JSON.stringify(l.pendingActivities || []),
+        JSON.stringify(l.blockers || []),
+        JSON.stringify(l.nextDayPlans || []),
+        JSON.stringify(l.meetingUpdates || []),
+        JSON.stringify(l.importantDates || []),
+        l.rawParagraph || '',
+        l.entryMode === 'ai' ? 'ai' : 'manual',
+        l.createdAt || new Date().toISOString(),
+        l.updatedAt || new Date().toISOString(),
+      ]
+    );
+    for (const pid of l.projectIds || []) {
+      await db.runAsync(`INSERT OR IGNORE INTO daily_log_projects (log_id, project_id) VALUES (?, ?)`, [l.id, pid]);
+    }
+  }
+  for (const n of (parsed.notes || []) as ProjectNote[]) {
+    await db.runAsync(
+      `INSERT INTO project_notes (id, project_id, title, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
+      [n.id, n.projectId, n.title, n.content || '', n.createdAt || new Date().toISOString(), n.updatedAt || new Date().toISOString()]
+    );
+  }
+  if (parsed.settings && typeof parsed.settings === 'object') {
+    await saveSettings(parsed.settings as Partial<AppSettings>);
+  }
+}
+
+export async function clearAllAppData(): Promise<void> {
+  const db = await getDb();
+  await db.execAsync(`
+    DELETE FROM daily_log_projects;
+    DELETE FROM daily_logs;
+    DELETE FROM project_notes;
+    DELETE FROM attachments;
+    DELETE FROM tasks;
+    DELETE FROM projects;
+  `);
 }

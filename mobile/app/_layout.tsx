@@ -4,15 +4,38 @@ import { StatusBar } from 'expo-status-bar';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { getDb, getSettings } from '../src/db/database';
 import { authenticateWithBiometrics } from '../src/services/biometrics';
+import { ThemeProvider, useAppTheme } from '../src/theme/ThemeContext';
+
+function ThemedStack() {
+  const { theme, colors } = useAppTheme();
+  return (
+    <>
+      <StatusBar style={theme === 'dark' ? 'light' : 'dark'} />
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: colors.bg },
+          headerTintColor: colors.text,
+          contentStyle: { backgroundColor: colors.bg },
+        }}
+      >
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="project/[id]" options={{ title: 'Project Folder' }} />
+        <Stack.Screen name="smart-segregate" options={{ title: 'Smart AI Segregation' }} />
+      </Stack>
+    </>
+  );
+}
 
 export default function RootLayout() {
   const [ready, setReady] = useState(false);
   const [locked, setLocked] = useState(false);
+  const [initialTheme, setInitialTheme] = useState<'dark' | 'light'>('dark');
 
   useEffect(() => {
     (async () => {
       await getDb();
       const s = await getSettings();
+      setInitialTheme(s.theme === 'light' ? 'light' : 'dark');
       if (s.biometricLockEnabled) {
         setLocked(true);
         const ok = await authenticateWithBiometrics();
@@ -52,20 +75,9 @@ export default function RootLayout() {
   }
 
   return (
-    <>
-      <StatusBar style="light" />
-      <Stack
-        screenOptions={{
-          headerStyle: { backgroundColor: '#0B0D12' },
-          headerTintColor: '#F2F4F8',
-          contentStyle: { backgroundColor: '#0B0D12' },
-        }}
-      >
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="project/[id]" options={{ title: 'Project Folder' }} />
-        <Stack.Screen name="smart-segregate" options={{ title: 'Smart AI Segregation' }} />
-      </Stack>
-    </>
+    <ThemeProvider initialTheme={initialTheme} onLockNow={() => setLocked(true)}>
+      <ThemedStack />
+    </ThemeProvider>
   );
 }
 

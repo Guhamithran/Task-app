@@ -70,5 +70,30 @@ export interface AppSettings {
   biometricLockEnabled: boolean;
   aiEnabled: boolean;
   offlineOnlyMode: boolean;
+  aiConsentMode: 'always_ask' | 'session_approved';
   storageBudgetGb: number;
+}
+
+export interface AssistantCitation {
+  type: 'project' | 'task' | 'daily_log';
+  id: string;
+  label: string;
+  date?: string;
+}
+
+export interface AssistantMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  mode: 'gemini' | 'offline';
+  timestamp: string;
+  citations?: AssistantCitation[];
+  contextSummary?: string;
+}
+
+export interface RetrievedContextPreview {
+  projects: Project[];
+  tasks: Task[];
+  dailyLogs: DailyLog[];
+  summaryText: string;
 }

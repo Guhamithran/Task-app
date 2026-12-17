@@ -2,12 +2,31 @@ import * as FileSystem from 'expo-file-system';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
 import * as Print from 'expo-print';
-import { getDb, listDailyLogs, listProjects, listTasks } from '../db/database';
+import {
+  deleteAttachmentRecord,
+  exportFullDataJson,
+  getDb,
+  restoreFromBackupJson,
+} from '../db/database';
 import { DailyLog, Project, Task } from '../types/models';
 
 const ATTACHMENTS_DIR = `${FileSystem.documentDirectory}attachments/`;
 const BACKUPS_DIR = `${FileSystem.documentDirectory}backups/`;
 const SQLITE_DIR = `${FileSystem.documentDirectory}SQLite/`;
+
+export interface MobileBackupFile {
+  name: string;
+  uri: string;
+  sizeBytes: number;
+  createdAt: string;
+}
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
 
 async function ensureDir(dir: string): Promise<void> {
   const info = await FileSystem.getInfoAsync(dir);
@@ -71,14 +90,93 @@ export async function saveProjectAttachmentFromPicker(projectId: string) {
   return { id, projectId, name: asset.name, localUri: dest, sizeBytes, createdAt: now };
 }
 
+export async function shareLocalFile(uri: string): Promise<void> {
+  if (await Sharing.isAvailableAsync()) {
+    await Sharing.shareAsync(uri);
+  }
+}
+
+export async function deleteProjectAttachment(id: string, localUri: string): Promise<void> {
+  await deleteAttachmentRecord(id);
+  try {
+    const info = await FileSystem.getInfoAsync(localUri);
+    if (info.exists) {
+      await FileSystem.deleteAsync(localUri, { idempotent: true });
+    }
+  } catch {
+    // ignore missing file cleanup
+  }
+}
+
 export async function createLocalBackupFile(): Promise<string> {
   await ensureDir(BACKUPS_DIR);
-  const [projects, tasks, dailyLogs] = await Promise.all([listProjects(), listTasks(), listDailyLogs()]);
-  const payload = JSON.stringify({ app: 'TrackFlow AI', exportedAt: new Date().toISOString(), projects, tasks, dailyLogs }, null, 2);
+  const payload = await exportFullDataJson();
   const filename = `trackflow-backup-${new Date().toISOString().slice(0, 10)}-${Date.now()}.json`;
   const uri = `${BACKUPS_DIR}${filename}`;
   await FileSystem.writeAsStringAsync(uri, payload, { encoding: FileSystem.EncodingType.UTF8 });
   return uri;
+}
+
+export async function listLocalBackupFiles(): Promise<MobileBackupFile[]> {
+  await ensureDir(BACKUPS_DIR);
+  const entries = await FileSystem.readDirectoryAsync(BACKUPS_DIR);
+  const out: MobileBackupFile[] = [];
+  for (const name of entries) {
+    const uri = `${BACKUPS_DIR}${name}`;
+    const info = await FileSystem.getInfoAsync(uri);
+    if (info.exists) {
+      const modTime =
+        'modificationTime' in info && typeof info.modificationTime === 'number'
+          ? new Date(info.modificationTime * 1000).toISOString()
+          : new Date().toISOString();
+      out.push({
+        name,
+        uri,
+        sizeBytes: 'size' in info && typeof info.size === 'number' ? info.size : 0,
+        createdAt: modTime,
+      });
+    }
+  }
+  return out.sort((a, b) => b.name.localeCompare(a.name));
+}
+
+export async function restoreFromBackupFile(uri: string): Promise<void> {
+  const jsonText = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.UTF8 });
+  await restoreFromBackupJson(jsonText);
+}
+
+export async function deleteLocalBackupFile(uri: string): Promise<void> {
+  await FileSystem.deleteAsync(uri, { idempotent: true });
+}
+
+export async function exportAllJsonMobile(): Promise<void> {
+  const payload = await exportFullDataJson();
+  const uri = `${FileSystem.cacheDirectory}trackflow-export-${new Date().toISOString().slice(0, 10)}.json`;
+  await FileSystem.writeAsStringAsync(uri, payload, { encoding: FileSystem.EncodingType.UTF8 });
+  await shareLocalFile(uri);
+}
+
+export async function exportRawSqliteMobile(): Promise<void> {
+  const src = `${SQLITE_DIR}trackflow.db`;
+  const info = await FileSystem.getInfoAsync(src);
+  if (!info.exists) {
+    throw new Error('SQLite database file not initialized yet.');
+  }
+  const dest = `${FileSystem.cacheDirectory}trackflow-db-${new Date().toISOString().slice(0, 10)}.sqlite`;
+  await FileSystem.copyAsync({ from: src, to: dest });
+  await shareLocalFile(dest);
+}
+
+export async function importBackupFromPicker(): Promise<string | null> {
+  const res = await DocumentPicker.getDocumentAsync({
+    type: ['application/json', 'text/plain', '*/*'],
+    copyToCacheDirectory: true,
+  });
+  if (res.canceled || !res.assets?.[0]) return null;
+  const asset = res.assets[0];
+  const jsonText = await FileSystem.readAsStringAsync(asset.uri, { encoding: FileSystem.EncodingType.UTF8 });
+  await restoreFromBackupJson(jsonText);
+  return asset.name;
 }
 
 export async function exportProjectCsvMobile(project: Project, tasks: Task[], logs: DailyLog[]): Promise<void> {
@@ -91,9 +189,7 @@ export async function exportProjectCsvMobile(project: Project, tasks: Task[], lo
   }
   const uri = `${FileSystem.cacheDirectory}${project.name.replace(/\s+/g, '_')}.csv`;
   await FileSystem.writeAsStringAsync(uri, lines.join('\n'), { encoding: FileSystem.EncodingType.UTF8 });
-  if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(uri);
-  }
+  await shareLocalFile(uri);
 }
 
 export async function exportProjectPdfMobile(project: Project, tasks: Task[], logs: DailyLog[]): Promise<void> {
@@ -111,7 +207,5 @@ export async function exportProjectPdfMobile(project: Project, tasks: Task[], lo
     </html>
   `;
   const { uri } = await Print.printToFileAsync({ html });
-  if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(uri);
-  }
+  await shareLocalFile(uri);
 }
