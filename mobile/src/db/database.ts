@@ -270,8 +270,8 @@ export async function getSettings(): Promise<AppSettings> {
   const db = await getDb();
   const rows = await db.getAllAsync<{ key: string; value: string }>(`SELECT key, value FROM app_settings`);
   const defaults: AppSettings = {
-    profileName: 'Alex Rivera',
-    profileRole: 'Systems Engineer',
+    profileName: '',
+    profileRole: '',
     theme: 'dark',
     biometricLockEnabled: false,
     aiEnabled: true,

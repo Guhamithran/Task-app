@@ -229,7 +229,9 @@ export function BiometricLockOverlay({ locked, profileName, onUnlock }: Biometri
         <div className="space-y-1.5">
           <h1 className="text-xl font-semibold tracking-tight">TrackFlow AI Locked</h1>
           <p className="text-sm text-[#949DB2]">
-            {profileName}&apos;s local workspace is protected. Verify biometrics to access SQLite records.
+            {profileName.trim()
+              ? `${profileName}'s local workspace is protected. Verify biometrics to access SQLite records.`
+              : 'Your local workspace is protected. Verify biometrics to access SQLite records.'}
           </p>
         </div>
         <button

@@ -21,12 +21,37 @@ export interface MobileSegregatedOutput {
   }[];
 }
 
+const DEFAULT_APP_URL = process.env.EXPO_PUBLIC_APP_URL || '';
+
 export async function segregateParagraphOnDevice(
   paragraph: string,
   logDate: string,
   projects: Project[]
 ): Promise<MobileSegregatedOutput> {
   const apiKey = await getStoredGeminiApiKey();
+
+  // If no per-device key is set in SecureStore but an app backend URL is configured, route via /api/ai/segregate
+  if (!apiKey && DEFAULT_APP_URL) {
+    const res = await fetch(`${DEFAULT_APP_URL.replace(/\/$/, '')}/api/ai/segregate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        paragraph,
+        logDate,
+        projects: projects.map((p) => ({
+          id: p.id,
+          name: p.name,
+          category: p.category,
+          description: p.description,
+        })),
+      }),
+    });
+    if (!res.ok) {
+      throw new Error(`AI backend request failed (${res.status})`);
+    }
+    return (await res.json()) as MobileSegregatedOutput;
+  }
+
   if (!apiKey) {
     throw new Error('No Gemini API key configured in SecureStore. Add one in Settings or use Offline mode.');
   }

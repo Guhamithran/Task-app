@@ -19,8 +19,8 @@ const IDB_STORE = 'sqlite_snapshots';
 const IDB_KEY = 'main_db_v1';
 
 const DEFAULT_SETTINGS: AppSettings = {
-  profileName: 'Alex Rivera',
-  profileRole: 'Senior Systems Engineer',
+  profileName: '',
+  profileRole: '',
   theme: 'dark',
   biometricLockEnabled: false,
   aiEnabled: true,
@@ -184,229 +184,33 @@ function generateId(prefix: string): string {
   return `${prefix}_${Date.now()}_${rand}`;
 }
 
-function seedInitialDatabase(db: Database): void {
-  const initialized = queryRows(db, `SELECT value FROM app_settings WHERE key = 'db_seeded'`);
-  if (initialized.length > 0) return;
+function initializeDefaultSettings(db: Database): void {
+  const purged = queryRows(db, `SELECT value FROM app_settings WHERE key = 'template_data_purged_v1'`);
+  if (purged.length === 0) {
+    // Remove any previously cached template sample rows without touching user-created records
+    db.run(`DELETE FROM daily_log_projects WHERE log_id IN ('log_today', 'log_yesterday', 'log_four_days_ago')`);
+    db.run(`DELETE FROM daily_logs WHERE id IN ('log_today', 'log_yesterday', 'log_four_days_ago')`);
+    db.run(`DELETE FROM project_notes WHERE id IN ('note_1')`);
+    db.run(`DELETE FROM tasks WHERE id IN ('task_1', 'task_2', 'task_3', 'task_4', 'task_5', 'task_6')`);
+    db.run(`DELETE FROM projects WHERE id IN ('proj_banking_api', 'proj_mobile_release', 'proj_home_studio')`);
 
-  const now = new Date().toISOString();
-  const today = isoDateOffset(0);
-  const yesterday = isoDateOffset(-1);
-  const twoDaysAgo = isoDateOffset(-2);
-  const fourDaysAgo = isoDateOffset(-4);
-
-  const projects: Project[] = [
-    {
-      id: 'proj_banking_api',
-      name: 'Banking API Integration',
-      description: 'Core settlement gateway, entity ID validation, webhook signature verification, and Postman contract testing.',
-      category: 'Professional',
-      startDate: isoDateOffset(-21),
-      status: 'Active',
-      accentColor: '#7C5CFF',
-      createdAt: now,
-      updatedAt: now,
-    },
-    {
-      id: 'proj_mobile_release',
-      name: 'Android Telemetry & Release',
-      description: 'Release pipeline hardening, SQLite query optimization, and offline sync readiness for Q1 mobile rollout.',
-      category: 'Professional',
-      startDate: isoDateOffset(-14),
-      status: 'Active',
-      accentColor: '#3B82F6',
-      createdAt: now,
-      updatedAt: now,
-    },
-    {
-      id: 'proj_home_studio',
-      name: 'Home Acoustic & Desk Setup',
-      description: 'Personal workspace ergonomics, cable routing, and dual-monitor calibration.',
-      category: 'Personal',
-      startDate: isoDateOffset(-30),
-      status: 'Active',
-      accentColor: '#10B981',
-      createdAt: now,
-      updatedAt: now,
-    },
-  ];
-
-  for (const p of projects) {
-    db.run(
-      `INSERT INTO projects (id, name, description, category, start_date, status, accent_color, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [p.id, p.name, p.description, p.category, p.startDate, p.status, p.accentColor, p.createdAt, p.updatedAt]
-    );
-  }
-
-  const tasks: Task[] = [
-    {
-      id: 'task_1',
-      projectId: 'proj_banking_api',
-      title: 'Implement entity ID checksum validation',
-      description: 'Validate incoming entity IDs against ISO-7064 format before gateway dispatch.',
-      status: 'Completed',
-      priority: 'High',
-      dueDate: yesterday,
-      createdAt: now,
-      updatedAt: now,
-    },
-    {
-      id: 'task_2',
-      projectId: 'proj_banking_api',
-      title: 'Resolve malformed response body on 422 status',
-      description: 'Partner sandbox returns nested XML error payload instead of JSON schema.',
-      status: 'Blocked',
-      priority: 'Urgent',
-      dueDate: isoDateOffset(1),
-      createdAt: now,
-      updatedAt: now,
-    },
-    {
-      id: 'task_3',
-      projectId: 'proj_banking_api',
-      title: 'Finalize deployment checklist with security team',
-      description: 'Review TLS pinning and production webhook secrets rotation.',
-      status: 'In Progress',
-      priority: 'High',
-      dueDate: isoDateOffset(2),
-      createdAt: now,
-      updatedAt: now,
-    },
-    {
-      id: 'task_4',
-      projectId: 'proj_mobile_release',
-      title: 'Benchmark SQLite index on daily_logs(log_date)',
-      description: 'Verify sub-5ms query times for 12-month history lookups.',
-      status: 'Completed',
-      priority: 'Medium',
-      dueDate: twoDaysAgo,
-      createdAt: now,
-      updatedAt: now,
-    },
-    {
-      id: 'task_5',
-      projectId: 'proj_mobile_release',
-      title: 'Prepare signed AAB release notes',
-      description: 'Summarize offline privacy guarantees and export improvements.',
-      status: 'Not Started',
-      priority: 'Medium',
-      dueDate: isoDateOffset(4),
-      createdAt: now,
-      updatedAt: now,
-    },
-    {
-      id: 'task_6',
-      projectId: 'proj_home_studio',
-      title: 'Mount under-desk power tray',
-      description: 'Organize Thunderbolt dock and monitor power bricks.',
-      status: 'In Progress',
-      priority: 'Low',
-      dueDate: isoDateOffset(3),
-      createdAt: now,
-      updatedAt: now,
-    },
-  ];
-
-  for (const t of tasks) {
-    db.run(
-      `INSERT INTO tasks (id, project_id, title, description, status, priority, due_date, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [t.id, t.projectId, t.title, t.description, t.status, t.priority, t.dueDate, t.createdAt, t.updatedAt]
-    );
-  }
-
-  const logs: DailyLog[] = [
-    {
-      id: 'log_today',
-      logDate: today,
-      summary: 'Focused on Banking API validation contract and deployment sync.',
-      completedActivities: ['Completed entity ID checksum validation', 'Verified happy-path settlement requests in Postman'],
-      pendingActivities: ['Inspect 422 response body discrepancy with backend lead'],
-      blockers: ['Sandbox 422 endpoint returns non-JSON body intermittently'],
-      nextDayPlans: ['Pair with partner integration team at 10:30 AM to resolve 422 payload'],
-      meetingUpdates: ['Attended deployment readiness sync; staging freeze set for Friday'],
-      importantDates: [`${isoDateOffset(2)} — Staging freeze`],
-      rawParagraph: '',
-      entryMode: 'manual',
-      projectIds: ['proj_banking_api'],
-      createdAt: now,
-      updatedAt: now,
-    },
-    {
-      id: 'log_yesterday',
-      logDate: yesterday,
-      summary: 'Benchmarked local SQLite indexing and drafted webhook retry policy.',
-      completedActivities: ['Ran SQLite query profiler across 1,500 sample log rows', 'Updated retry backoff specification'],
-      pendingActivities: ['Finalize AAB release notes'],
-      blockers: [],
-      nextDayPlans: ['Run full Postman collection for Banking API'],
-      meetingUpdates: ['Quick architecture check-in on mobile storage budget'],
-      importantDates: [],
-      rawParagraph: '',
-      entryMode: 'manual',
-      projectIds: ['proj_mobile_release', 'proj_banking_api'],
-      createdAt: now,
-      updatedAt: now,
-    },
-    {
-      id: 'log_four_days_ago',
-      logDate: fourDaysAgo,
-      summary: 'Measured desk dimensions and ordered acoustic wall panels.',
-      completedActivities: ['Mapped monitor arm clearance', 'Ordered acoustic felt tiles'],
-      pendingActivities: ['Install under-desk power tray'],
-      blockers: [],
-      nextDayPlans: ['Route Ethernet cable along baseboard'],
-      meetingUpdates: [],
-      importantDates: [],
-      rawParagraph: '',
-      entryMode: 'manual',
-      projectIds: ['proj_home_studio'],
-      createdAt: now,
-      updatedAt: now,
-    },
-  ];
-
-  for (const log of logs) {
-    db.run(
-      `INSERT INTO daily_logs (id, log_date, summary, completed_activities, pending_activities, blockers, next_day_plans, meeting_updates, important_dates, raw_paragraph, entry_mode, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        log.id,
-        log.logDate,
-        log.summary,
-        JSON.stringify(log.completedActivities),
-        JSON.stringify(log.pendingActivities),
-        JSON.stringify(log.blockers),
-        JSON.stringify(log.nextDayPlans),
-        JSON.stringify(log.meetingUpdates),
-        JSON.stringify(log.importantDates),
-        log.rawParagraph,
-        log.entryMode,
-        log.createdAt,
-        log.updatedAt,
-      ]
-    );
-    for (const pid of log.projectIds) {
-      db.run(`INSERT OR IGNORE INTO daily_log_projects (log_id, project_id) VALUES (?, ?)`, [log.id, pid]);
+    const existingName = queryRows(db, `SELECT value FROM app_settings WHERE key = 'profileName'`);
+    if (existingName.length > 0 && String(existingName[0].value) === JSON.stringify('Alex Rivera')) {
+      db.run(`INSERT OR REPLACE INTO app_settings (key, value) VALUES ('profileName', '""')`);
     }
+    const existingRole = queryRows(db, `SELECT value FROM app_settings WHERE key = 'profileRole'`);
+    if (existingRole.length > 0 && String(existingRole[0].value) === JSON.stringify('Senior Systems Engineer')) {
+      db.run(`INSERT OR REPLACE INTO app_settings (key, value) VALUES ('profileRole', '""')`);
+    }
+    db.run(`INSERT OR REPLACE INTO app_settings (key, value) VALUES ('template_data_purged_v1', 'true')`);
   }
-
-  db.run(
-    `INSERT INTO project_notes (id, project_id, title, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
-    [
-      'note_1',
-      'proj_banking_api',
-      'Postman Environment Variables',
-      'Base URL: sandbox-gateway.internal\nRequire X-Entity-Checksum header on POST /v2/entities.\nVerify 422 payload contract before production promotion.',
-      now,
-      now,
-    ]
-  );
 
   for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) {
-    db.run(`INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)`, [k, JSON.stringify(v)]);
+    const exists = queryRows(db, `SELECT value FROM app_settings WHERE key = ?`, [k]);
+    if (exists.length === 0) {
+      db.run(`INSERT INTO app_settings (key, value) VALUES (?, ?)`, [k, JSON.stringify(v)]);
+    }
   }
-  db.run(`INSERT OR REPLACE INTO app_settings (key, value) VALUES ('db_seeded', 'true')`);
 }
 
 function queryRows(db: Database, sql: string, params: SqlValue[] = []): Record<string, SqlValue>[] {
@@ -441,7 +245,7 @@ export async function getDatabase(): Promise<Database> {
     const saved = await readPersistedBytes();
     const db = saved ? new SQL.Database(saved) : new SQL.Database();
     createSchema(db);
-    seedInitialDatabase(db);
+    initializeDefaultSettings(db);
     dbInstance = db;
     await persistDatabase();
     return db;
@@ -934,21 +738,6 @@ export async function clearAllAppData(): Promise<void> {
   db.run(`DELETE FROM tasks`);
   db.run(`DELETE FROM projects`);
   db.run(`DELETE FROM backups`);
-  db.run(`INSERT OR REPLACE INTO app_settings (key, value) VALUES ('db_seeded', 'true')`);
-  await persistDatabase();
-}
-
-export async function resetDemoData(): Promise<void> {
-  const db = await getDatabase();
-  db.run(`DELETE FROM daily_log_projects`);
-  db.run(`DELETE FROM daily_logs`);
-  db.run(`DELETE FROM project_notes`);
-  db.run(`DELETE FROM attachments`);
-  db.run(`DELETE FROM tasks`);
-  db.run(`DELETE FROM projects`);
-  db.run(`DELETE FROM backups`);
-  db.run(`DELETE FROM app_settings WHERE key = 'db_seeded'`);
-  seedInitialDatabase(db);
   await persistDatabase();
 }
 

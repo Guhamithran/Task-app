@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Database,
@@ -8,7 +8,6 @@ import {
   Info,
   Lock,
   Moon,
-  RefreshCw,
   ShieldCheck,
   Smartphone,
   Sun,
@@ -18,6 +17,7 @@ import {
 import { AppSettings, LocalBackupRecord, StorageBreakdown } from '../types/trackflow';
 import { downloadBinaryFile, downloadTextFile, formatBytes } from '../services/exportService';
 import { ConfirmDialog } from './Overlays';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface SettingsViewProps {
   settings: AppSettings;
@@ -30,7 +30,6 @@ interface SettingsViewProps {
   onDeleteBackup: (id: string) => Promise<void>;
   onExportAllJson: () => Promise<string>;
   onExportSqlite: () => Promise<Uint8Array>;
-  onResetDemo: () => Promise<void>;
   onClearAll: () => Promise<void>;
 }
 
@@ -52,14 +51,21 @@ export function SettingsView({
   onDeleteBackup,
   onExportAllJson,
   onExportSqlite,
-  onResetDemo,
   onClearAll,
 }: SettingsViewProps) {
   const [section, setSection] = useState<SettingsSection>('overview');
   const [profileName, setProfileName] = useState(settings.profileName);
   const [profileRole, setProfileRole] = useState(settings.profileRole);
   const [budgetInput, setBudgetInput] = useState(String(settings.storageBudgetGb));
+  const [aiServiceConnected, setAiServiceConnected] = useState<boolean | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch('/api/health')
+      .then((r) => r.json())
+      .then((d) => setAiServiceConnected(Boolean(d?.aiConfigured)))
+      .catch(() => setAiServiceConnected(false));
+  }, []);
   const [confirmAction, setConfirmAction] = useState<{
     title: string;
     message: string;
@@ -150,6 +156,7 @@ export function SettingsView({
                   type="text"
                   value={profileName}
                   onChange={(e) => setProfileName(e.target.value)}
+                  placeholder="Your name"
                   className="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-50 dark:bg-[#0B0D12] border border-slate-200 dark:border-white/[0.1] text-sm"
                 />
               </div>
@@ -159,6 +166,7 @@ export function SettingsView({
                   type="text"
                   value={profileRole}
                   onChange={(e) => setProfileRole(e.target.value)}
+                  placeholder="Your role or focus area"
                   className="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-50 dark:bg-[#0B0D12] border border-slate-200 dark:border-white/[0.1] text-sm"
                 />
               </div>
@@ -167,7 +175,7 @@ export function SettingsView({
               <button
                 type="button"
                 onClick={async () => {
-                  await onUpdateSettings({ profileName: profileName.trim() || 'Alex Rivera', profileRole: profileRole.trim() });
+                  await onUpdateSettings({ profileName: profileName.trim(), profileRole: profileRole.trim() });
                   showNotice('Profile saved to SQLite.');
                 }}
                 className="min-h-[42px] px-4 rounded-xl bg-[#7C5CFF] hover:bg-[#6D4AFF] text-white text-xs font-medium"
@@ -175,6 +183,20 @@ export function SettingsView({
                 Save Profile
               </button>
             </div>
+          </section>
+
+          {/* Install on Mobile Phone */}
+          <section className="rounded-2xl bg-white dark:bg-[#131620] border border-slate-200 dark:border-white/[0.08] p-5 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <Smartphone className="w-5 h-5 text-[#3B82F6]" />
+              <div>
+                <p className="text-sm font-medium text-slate-900 dark:text-white">Download / Install on Mobile</p>
+                <p className="text-xs text-slate-500 dark:text-[#949DB2]">
+                  Install TrackFlow AI to your Android or iOS home screen with offline local SQLite storage
+                </p>
+              </div>
+            </div>
+            <PWAInstallButton variant="full" />
           </section>
 
           {/* Appearance & Security */}
@@ -257,7 +279,11 @@ export function SettingsView({
               <div>
                 <p className="text-sm font-medium text-slate-900 dark:text-white">AI Assistance (Optional)</p>
                 <p className="text-xs text-slate-500 dark:text-[#949DB2]">
-                  Enable Gemini for Smart Paragraph Segregation and Q&amp;A. All non-AI features work offline.
+                  {aiServiceConnected === true
+                    ? 'Connected automatically to your account Gemini API key via AI Studio Secrets.'
+                    : aiServiceConnected === false
+                    ? 'Gemini key not detected in Settings > Secrets. Offline mode remains active.'
+                    : 'Checking Gemini service connection...'}
                 </p>
               </div>
               <button
@@ -553,50 +579,29 @@ export function SettingsView({
           {/* Danger Zone */}
           <section className="rounded-2xl bg-white dark:bg-[#131620] border border-rose-500/20 p-5 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Reset or Erase Local Data</h3>
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Erase Local Data</h3>
               <p className="text-xs text-slate-500 dark:text-[#949DB2]">
                 Confirmation is always required before permanent deletion.
               </p>
             </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  setConfirmAction({
-                    title: 'Restore Sample Data?',
-                    message: 'This resets projects, tasks, and logs back to the initial TrackFlow sample dataset.',
-                    confirmLabel: 'Reset Sample Data',
-                    destructive: true,
-                    run: async () => {
-                      await onResetDemo();
-                      showNotice('Sample dataset restored.');
-                    },
-                  })
-                }
-                className="min-h-[42px] px-3.5 rounded-xl bg-slate-100 dark:bg-white/[0.06] text-xs font-medium inline-flex items-center gap-1.5"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>Reset Sample</span>
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  setConfirmAction({
-                    title: 'Erase All Local Records?',
-                    message: 'Permanently wipe all projects, tasks, daily logs, notes, attachments, and backups from SQLite?',
-                    confirmLabel: 'Erase Everything',
-                    destructive: true,
-                    run: async () => {
-                      await onClearAll();
-                      showNotice('All local records erased.');
-                    },
-                  })
-                }
-                className="min-h-[42px] px-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-medium"
-              >
-                Clear All Data
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() =>
+                setConfirmAction({
+                  title: 'Erase All Local Records?',
+                  message: 'Permanently wipe all projects, tasks, daily logs, notes, attachments, and backups from SQLite?',
+                  confirmLabel: 'Erase Everything',
+                  destructive: true,
+                  run: async () => {
+                    await onClearAll();
+                    showNotice('All local records erased.');
+                  },
+                })
+              }
+              className="min-h-[42px] px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-medium"
+            >
+              Clear All Data
+            </button>
           </section>
         </div>
       )}

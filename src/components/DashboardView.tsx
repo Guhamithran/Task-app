@@ -104,7 +104,7 @@ export function DashboardView({
         <div>
           <p className="text-xs font-medium text-slate-500 dark:text-[#949DB2]">{todayFormatted}</p>
           <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-[#F2F4F8] mt-1">
-            {getGreeting()}, {settings.profileName.split(' ')[0]}
+            {settings.profileName.trim() ? `${getGreeting()}, ${settings.profileName.trim().split(' ')[0]}` : getGreeting()}
           </h1>
         </div>
         <button

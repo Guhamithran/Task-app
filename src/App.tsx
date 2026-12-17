@@ -40,7 +40,6 @@ import {
   listProjectNotes,
   listProjects,
   listTasks,
-  resetDemoData,
   restoreFromBackupJson,
   saveDailyLog,
   saveProject,
@@ -55,6 +54,7 @@ import { DailyTrackerView } from './components/DailyTrackerView';
 import { AssistantView } from './components/AssistantView';
 import { SettingsView } from './components/SettingsView';
 import { BiometricLockOverlay, ProjectModal, TaskModal } from './components/Overlays';
+import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 
 const NAV_ITEMS: { id: MainTab; label: string; shortLabel: string; icon: typeof LayoutDashboard }[] = [
   { id: 'dashboard', label: 'Dashboard', shortLabel: 'Home', icon: LayoutDashboard },
@@ -71,8 +71,8 @@ export default function App() {
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
 
   const [settings, setSettings] = useState<AppSettings>({
-    profileName: 'Alex Rivera',
-    profileRole: 'Senior Systems Engineer',
+    profileName: '',
+    profileRole: '',
     theme: 'dark',
     biometricLockEnabled: false,
     aiEnabled: true,
@@ -225,28 +225,40 @@ export default function App() {
           </nav>
         </div>
 
-        <div className="p-3 rounded-xl bg-slate-100 dark:bg-[#131620] border border-slate-200 dark:border-white/[0.06] space-y-1">
-          <p className="text-xs font-medium text-slate-900 dark:text-white truncate">{settings.profileName}</p>
-          <p className="text-[11px] text-slate-500 dark:text-[#949DB2] truncate">{settings.profileRole}</p>
+        <div className="space-y-2.5">
+          <div className="flex justify-center">
+            <PWAInstallButton variant="compact" />
+          </div>
+          <div className="p-3 rounded-xl bg-slate-100 dark:bg-[#131620] border border-slate-200 dark:border-white/[0.06] space-y-1">
+            <p className="text-xs font-medium text-slate-900 dark:text-white truncate">
+              {settings.profileName.trim() || 'Local Workspace'}
+            </p>
+            <p className="text-[11px] text-slate-500 dark:text-[#949DB2] truncate">
+              {settings.profileRole.trim() || 'Private SQLite Storage'}
+            </p>
+          </div>
         </div>
       </aside>
 
       {/* Mobile Compact Top Bar (<= 56px, single row) */}
-      <header className="lg:hidden sticky top-0 z-30 h-13 px-4 flex items-center justify-between bg-white/90 dark:bg-[#0B0D12]/90 backdrop-blur-md border-b border-slate-200 dark:border-white/[0.08]">
-        <span className="text-base font-bold tracking-tight font-display text-slate-900 dark:text-white">
+      <header className="lg:hidden sticky top-0 z-30 h-13 px-4 flex items-center justify-between gap-2 bg-white/90 dark:bg-[#0B0D12]/90 backdrop-blur-md border-b border-slate-200 dark:border-white/[0.08]">
+        <span className="text-base font-bold tracking-tight font-display text-slate-900 dark:text-white truncate">
           TrackFlow AI
         </span>
-        <button
-          type="button"
-          onClick={() => {
-            setTrackerInitialMode('smart');
-            setActiveTab('tracker');
-          }}
-          className="min-h-[38px] px-3 rounded-xl bg-[#7C5CFF] text-white text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-        >
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>Smart Log</span>
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <PWAInstallButton variant="compact" />
+          <button
+            type="button"
+            onClick={() => {
+              setTrackerInitialMode('smart');
+              setActiveTab('tracker');
+            }}
+            className="min-h-[38px] px-3 rounded-xl bg-[#7C5CFF] text-white text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Smart Log</span>
+          </button>
+        </div>
       </header>
 
       {/* Main Content Workspace */}
@@ -411,10 +423,6 @@ export default function App() {
               }}
               onExportAllJson={exportFullDataJson}
               onExportSqlite={exportSqliteBinary}
-              onResetDemo={async () => {
-                await resetDemoData();
-                await refreshAll();
-              }}
               onClearAll={async () => {
                 await clearAllAppData();
                 await refreshAll();
@@ -423,6 +431,7 @@ export default function App() {
           )}
         </div>
       </main>
+      <OfflineIndicator />
 
       {/* Mobile Fixed 5-Tab Android Bottom Navigation */}
       <nav
