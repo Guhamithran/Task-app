@@ -1,0 +1,6 @@
+{
+  "name": "TrackFlow AI",
+  "description": "Private, local-first personal and professional work tracking app with SQLite persistence, Smart AI paragraph segregation, and Android Expo source.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
